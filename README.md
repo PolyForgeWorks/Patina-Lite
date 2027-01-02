@@ -1,48 +1,29 @@
-# Patina Lite — Free Procedural Edge Wear & Rust for Blender 4.2 – 5.3+
+# Patina Lite v2.0 (Free Blender 4.2 – 5.3+ Extension)
 
-![Patina Lite Before and After](images/patina_lite_cover_1280x720.png)
+1-click **Bevel-Aware Procedural Edge Wear, Primer Paint Chips & Inter-Part AO Grime** for Blender 4.2 – 5.3+ (**EEVEE Next & Cycles**).
 
-**1-Click Substance-style procedural edge wear & corroded rust inside Blender — works identically in BOTH EEVEE Next and Cycles!**
+![Patina v2.0 Weathering Showcase](images/patina_v2_qa_grid.png)
 
-> Why does Patina exist? Blender's native `Geometry > Pointiness` node **does not work in EEVEE Next** and creates ugly seams across UV-split `.glb`/`.fbx` meshes. Patina's pure BMesh dual-curvature baker pre-computes UV-seam-free convex ridge (`patina_edge`) and concave crevice (`patina_cavity`) Mesh Attributes in milliseconds, then splices a non-destructive multi-layer PBR weathering group cleanly ahead of your `Principled BSDF` — **preserving every existing Base Color, Metallic, Roughness, and Normal texture**.
+## What's New in v2.0.0
 
----
+- **Multi-Ring Bevel-Strip Curvature Solver**: Combines 1-ring dihedral angles with 2-ring integrated bevel curvature so smooth multi-segment beveled sci-fi armor & hard-surface props get crisp metallic chipping in BOTH EEVEE Next and Cycles!
+- **Hybrid Live Bevel + Inter-Part AO Contact Grime**: Automatically pools dark hydraulic oil & carbon soot right where **separate interlocking parts** meet (`only_local=False`).
+- **3-Layer Paint-Chip Primer Undercoat Rim**: Adds a dark primer border around chipped paint edges so edge wear pops even on white spacecraft ceramic hulls!
+- **Smart Glass & Emissive Protection**: Auto-skips lenses, glass canopies, and glowing beacons when weathering multi-part assemblies.
 
-## Features (Free Lite v1.0.0)
-- **EEVEE Next & Cycles 100% Parity**: Fast UV-seam-safe BMesh curvature & cavity attribute baker (works on imported `.glb`, `.fbx`, `.obj` assets with zero UV-seam stripes!).
-- **100% Non-Destructive**: Splices cleanly ahead of your `Principled BSDF`; 1-Click **Remove** restores every original texture link cleanly.
-- **2 Calibrated AgX Presets Free**:
-  1. **Battle-Worn Steel** — jagged fractal paint chips exposing brushed bare steel on convex ridges + dark oil in recesses
-  2. **Heavy Corroded Rust** — deep burnt iron-oxide rust blooming from panel crevices with vertical rain streaks & micro-pitted bump
-- **Live Viewport Controls**: Intensity (keyframeable!), Detail Scale, Micro Bump, Edge Wear, Cavity Rust, Rain Streaks, Seed & Mask Feather.
+## Free Lite vs. Pro v2.0
 
-![Patina Presets Showcase](images/patina_showcase_grid_1280x720.png)
+| Feature | **Lite v2.0 (Free, GPL-3.0)** | **Pro v2.0 ($14.25 w/ code `PATINA25`)** |
+| :--- | :---: | :---: |
+| Multi-Ring Bevel Curvature + Inter-Part AO Grime + Primer Rim | Included | Included |
+| Smart Glass / Lens / Emissive Auto-Protection | Included | Included |
+| AgX-Calibrated Weathering Presets | 2 Core Presets | **10 Studio Presets** (+**Orbital Re-Entry Ceramic**, **Brutalist Rain & Moss**, Arctic Frost, Aged Bronze Verdigris, Workshop Grime, Desert Sand, Scorched Ash, Mossy Relic) |
+| Directional Surface Micro-Scratches + Live Mask Inspector | — | Included |
+| 1-Click **1K / 2K / 4K PBR Texture Map Baker** (UE5 / Unity / Godot) | — | Included |
 
----
+- **Download Free Lite v2.0.0**: [Latest Release](https://github.com/PolyForgeWorks/Patina-Lite/releases/latest)
+- **Upgrade to Patina Pro v2.0 (25% OFF — `$14.25`)**: [Gumroad (`PATINA25`)](https://polyforgeworks.gumroad.com/l/patina-pro/PATINA25)
+- **Live Interactive Showcase**: [polyforgeworks.github.io/#patina](https://polyforgeworks.github.io/#patina)
 
-## Free Lite vs Patina Pro
-
-| Feature | Patina Lite (Free) | [Patina Pro (\$14.25 w/ `PATINA25`)](https://polyforgeworks.gumroad.com/l/patina-pro/PATINA25) |
-|---|---|---|
-| UV-Seam-Safe EEVEE & Cycles Curvature Baker | Included | Included |
-| Non-Destructive PBR Texture Preservation | Included | Included |
-| Battle-Worn Steel & Heavy Corroded Rust | Included | Included |
-| **8 AgX Presets** (+ Arctic Frost, Bronze Verdigris, Workshop Grime, Desert Sand, Scorched Ash, Mossy Relic) | — | Included |
-| Full Per-Layer Custom Colors, Metallic & Roughness | — | Included |
-| **Live Viewport Mask Inspector** (Final / Edge / Cavity / Top) | — | Included |
-| **1-Click Bake PBR Maps (1K / 2K / 4K PNG)** for UE5 / Unity / Godot (metallic-safe + auto glTF UV tile support!) | — | Included |
-
-One-time purchase — includes free compatibility updates for Blender 4.2–5.x+ and all future v1.x additions at no extra cost.
-
----
-
-## Installation (Blender 4.2 – 5.3+)
-1. Download **`polyforge_patina_lite-1.0.0.zip`** from the [Latest Release](https://github.com/PolyForgeWorks/Patina-Lite/releases/latest).
-2. In Blender: `Edit > Preferences > Get Extensions` → click the top-right dropdown arrow → **`Install from Disk...`**.
-3. Select the ZIP, open **3D Viewport > Sidebar (`N`) > Patina Lite**, select any mesh, and click **Apply Weathering**.
-
-## Links & Support
-- Interactive Before/After Showcase: [polyforgeworks.github.io](https://polyforgeworks.github.io)
-- Patina Pro (25% OFF with code `PATINA25`): [polyforgeworks.gumroad.com/l/patina-pro/PATINA25](https://polyforgeworks.gumroad.com/l/patina-pro/PATINA25)
-- Questions / Bug Reports: `codesummer369@gmail.com`
-- License: `GPL-3.0-or-later`
+## Support & Bug Reports
+Open an issue on [GitHub Issues](https://github.com/PolyForgeWorks/Patina-Lite/issues) or email `codesummer369@gmail.com`.
