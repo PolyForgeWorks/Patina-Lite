@@ -1,12 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 """
-Fast UV-Seam-Safe BMesh Dual-Curvature & Cavity Baker for Patina (EEVEE Next & Cycles Parity).
+Patina v2.0 Multi-Scale UV-Seam-Safe BMesh Bevel-Aware Curvature & Cavity Baker.
 
-Automatically welds split UV-seam vertices inside a temporary analysis BMesh (common in
-imported glTF/GLB, FBX & OBJ game assets) so mirror/UV seams NEVER create false wear stripes!
-Maps true continuous surface convexity (`patina_edge`) and concavity (`patina_cavity`) back
-to every original vertex via mathutils.kdtree.KDTree in milliseconds.
+v2.0 Upgrade:
+- Combines 1-Ring Dihedral Curvature with 2-Ring Integrated Bevel-Strip Curvature!
+  Multi-segment beveled hard-surface assets (2-4 bevel segments, weighted normals, SubD)
+  now produce razor-sharp edge wear & crevice masks in BOTH EEVEE Next and Cycles!
+- Automatically welds split UV-seam vertices inside a temporary analysis BMesh and maps
+  seamless attributes back via KDTree so mirror/UV seams NEVER create false wear stripes.
 """
 
 import math
@@ -36,7 +38,7 @@ def has_patina_attributes(obj):
 def bake_curvature_attributes(obj, smooth_passes=1, sensitivity=1.0):
     """
     Compute UV-seam-free `patina_edge` (convexity) and `patina_cavity` (concavity) vertex
-    attributes on a Mesh object in pure BMesh.
+    attributes on a Mesh object in pure BMesh with multi-segment bevel detection.
 
     Returns (vert_count, edge_nonzero_ratio, cavity_nonzero_ratio).
     """
@@ -48,10 +50,8 @@ def bake_curvature_attributes(obj, smooth_passes=1, sensitivity=1.0):
     if orig_count == 0:
         return (0, 0.0, 0.0)
 
-    # Record original vertex coordinates before temporary seam-welding
     orig_cos = [v.co.copy() for v in mesh.vertices]
 
-    # Build temporary welded analysis BMesh (eliminates fake UV-seam / mirror-seam stripes!)
     bm = bmesh.new()
     bm.from_mesh(mesh)
     bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=1e-4)
@@ -65,25 +65,29 @@ def bake_curvature_attributes(obj, smooth_passes=1, sensitivity=1.0):
         bm.free()
         return (orig_count, 0.0, 0.0)
 
-    # 1. Signed dihedral angle across manifold edges with smooth-surface deadzone
+    # Bounding-box scale for bevel-strip width normalization
+    xs = [v.co.x for v in bm.verts]
+    ys = [v.co.y for v in bm.verts]
+    zs = [v.co.z for v in bm.verts]
+    bbox_diag = max(1e-3, Vector((max(xs) - min(xs), max(ys) - min(ys), max(zs) - min(zs))).length)
+    bevel_dist_limit = bbox_diag * 0.085  # Bevel strips are compact relative to part size
+
+    # 1. Signed 1-Ring Dihedral Curvature (lower deadzone catches chamfered bevel loops!)
     edge_max = [0.0] * n_verts
     edge_sum = [0.0] * n_verts
     cav_max = [0.0] * n_verts
     cav_sum = [0.0] * n_verts
     deg = [0] * n_verts
 
-    EDGE_DEADZONE = math.radians(15.0)
-    CAV_DEADZONE = math.radians(12.0)
-    FULL_RANGE = math.radians(76.0)
+    EDGE_DEADZONE = math.radians(9.0)
+    CAV_DEADZONE = math.radians(9.0)
+    FULL_RANGE = math.radians(62.0)
 
     for e in bm.edges:
         if len(e.link_faces) != 2:
-            # Never fabricate wear on open boundary/UV seams
             continue
-
         f0, f1 = e.link_faces[0], e.link_faces[1]
-        n0 = f0.normal
-        n1 = f1.normal
+        n0, n1 = f0.normal, f1.normal
         dot = max(-1.0, min(1.0, n0.dot(n1)))
         angle = math.acos(dot)
 
@@ -112,17 +116,19 @@ def bake_curvature_attributes(obj, smooth_passes=1, sensitivity=1.0):
                     cav_max[idx] = strength
                 cav_sum[idx] += strength
 
-    # 2. High-threshold local mean curvature (catches tight bevels & deep hollows cleanly)
-    raw_edge = [0.0] * n_verts
-    raw_cav = [0.0] * n_verts
-    neighbors = [[] for _ in range(n_verts)]
+    # 2. Precompute vertex positions, normals & 1-ring adjacency
     welded_cos = [None] * n_verts
+    welded_nrms = [None] * n_verts
+    neighbors = [[] for _ in range(n_verts)]
+    lap_e = [0.0] * n_verts
+    lap_c = [0.0] * n_verts
 
     for v in bm.verts:
         i = v.index
-        co = v.co
-        welded_cos[i] = co.copy()
-        vn = v.normal
+        co = v.co.copy()
+        vn = v.normal.copy()
+        welded_cos[i] = co
+        welded_nrms[i] = vn
         nbs = []
         avg_disp = Vector((0.0, 0.0, 0.0))
         avg_len = 0.0
@@ -136,25 +142,78 @@ def bake_curvature_attributes(obj, smooth_passes=1, sensitivity=1.0):
                 avg_len += 1.0
         neighbors[i] = nbs
 
-        lap_convex = 0.0
-        lap_concave = 0.0
         if avg_len > 0.0 and vn.length_squared > 1e-8:
             proj = (avg_disp / avg_len).dot(vn)
-            if proj < -0.17:
-                lap_convex = min(1.0, (-proj - 0.17) * 2.6)
-            elif proj > 0.11:
-                lap_concave = min(1.0, (proj - 0.11) * 2.8)
-
-        d = max(1, deg[i])
-        e_dihed = 0.75 * edge_max[i] + 0.25 * (edge_sum[i] / d)
-        c_dihed = 0.72 * cav_max[i] + 0.28 * (cav_sum[i] / d)
-
-        raw_edge[i] = min(1.0, max(e_dihed, lap_convex * 0.85) * sensitivity)
-        raw_cav[i] = min(1.0, max(c_dihed, lap_concave * 0.92) * sensitivity)
+            if proj < -0.10:
+                lap_e[i] = min(1.0, (-proj - 0.10) * 3.1)
+            elif proj > 0.08:
+                lap_c[i] = min(1.0, (proj - 0.08) * 3.2)
 
     bm.free()
 
-    # 3. Tight, peak-preserving neighbor feathering
+    # 3. v2.0 2-Ring Integrated Bevel-Strip Curvature!
+    # Catches 2-4 segment smooth bevels whose individual edges are only 18-30 deg apart
+    # by measuring normal turn across compact 2-ring spans (high angle / short distance)!
+    bevel_e = [0.0] * n_verts
+    bevel_c = [0.0] * n_verts
+    BEVEL_MIN_ANG = math.radians(24.0)
+    BEVEL_FULL_ANG = math.radians(68.0)
+
+    for i in range(n_verts):
+        nbs1 = neighbors[i]
+        if not nbs1:
+            continue
+        co_i = welded_cos[i]
+        n_i = welded_nrms[i]
+        if n_i.length_squared < 1e-8:
+            continue
+
+        # Collect compact 2-ring candidates (fast bounded set)
+        ring2 = set()
+        for nb1 in nbs1:
+            ring2.add(nb1)
+            for nb2 in neighbors[nb1]:
+                if nb2 != i:
+                    ring2.add(nb2)
+
+        best_be = 0.0
+        best_bc = 0.0
+        for j in ring2:
+            diff = welded_cos[j] - co_i
+            dist = diff.length
+            if dist < 1e-6 or dist > bevel_dist_limit:
+                continue
+            n_j = welded_nrms[j]
+            dot = max(-1.0, min(1.0, n_i.dot(n_j)))
+            ang = math.acos(dot)
+            if ang < BEVEL_MIN_ANG:
+                continue
+            # Tightness bonus: smaller distance with large normal turn = crisp bevel strip (not big smooth sphere!)
+            compact_w = max(0.0, 1.0 - (dist / bevel_dist_limit))
+            val = min(1.0, ((ang - BEVEL_MIN_ANG) / BEVEL_FULL_ANG) * (0.55 + 0.75 * compact_w))
+            # Convex vs Concave sign from chord projection onto vertex normal
+            chord_sign = (diff / dist).dot(n_i)
+            if chord_sign < -0.06:
+                if val > best_be:
+                    best_be = val
+            elif chord_sign > 0.06:
+                if val > best_bc:
+                    best_bc = val
+
+        bevel_e[i] = best_be
+        bevel_c[i] = best_bc
+
+    # Combine 1-ring dihedral + 2-ring bevel curvature + Laplacian curvature
+    raw_edge = [0.0] * n_verts
+    raw_cav = [0.0] * n_verts
+    for i in range(n_verts):
+        d = max(1, deg[i])
+        e_dihed = 0.75 * edge_max[i] + 0.25 * (edge_sum[i] / d)
+        c_dihed = 0.72 * cav_max[i] + 0.28 * (cav_sum[i] / d)
+        raw_edge[i] = min(1.0, max(e_dihed, bevel_e[i] * 0.95, lap_e[i] * 0.88) * sensitivity)
+        raw_cav[i] = min(1.0, max(c_dihed, bevel_c[i] * 0.92, lap_c[i] * 0.92) * sensitivity)
+
+    # 4. Tight peak-preserving neighbor feathering
     passes = max(0, min(4, int(smooth_passes)))
     for _ in range(passes):
         next_edge = [0.0] * n_verts
@@ -167,29 +226,29 @@ def bake_curvature_attributes(obj, smooth_passes=1, sensitivity=1.0):
                 continue
             e_avg = sum(raw_edge[j] for j in nbs) / len(nbs)
             c_avg = sum(raw_cav[j] for j in nbs) / len(nbs)
-            next_edge[i] = max(raw_edge[i] * 0.92, 0.65 * raw_edge[i] + 0.35 * e_avg) if (raw_edge[i] > 0.02 or e_avg > 0.14) else 0.0
-            next_cav[i] = max(raw_cav[i] * 0.90, 0.55 * raw_cav[i] + 0.45 * c_avg) if (raw_cav[i] > 0.02 or c_avg > 0.10) else 0.0
+            next_edge[i] = max(raw_edge[i] * 0.94, 0.65 * raw_edge[i] + 0.35 * e_avg) if (raw_edge[i] > 0.02 or e_avg > 0.12) else 0.0
+            next_cav[i] = max(raw_cav[i] * 0.92, 0.55 * raw_cav[i] + 0.45 * c_avg) if (raw_cav[i] > 0.02 or c_avg > 0.09) else 0.0
         raw_edge = next_edge
         raw_cav = next_cav
 
-    # 4. Crisp contrast shaping
+    # 5. Crisp contrast shaping (gamma 1.15 preserves rich mid-strength bevel chips!)
     def _shape_mask(vals, gamma):
-        nonzero = [x for x in vals if x > 0.04]
+        nonzero = [x for x in vals if x > 0.03]
         if not nonzero:
             return vals
         nonzero.sort()
-        p96 = nonzero[min(len(nonzero) - 1, int(len(nonzero) * 0.96))]
-        scale = 1.0 / max(0.35, p96)
+        p94 = nonzero[min(len(nonzero) - 1, int(len(nonzero) * 0.94))]
+        scale = 1.0 / max(0.28, p94)
         out = [0.0] * len(vals)
         for idx, x in enumerate(vals):
             v_norm = max(0.0, min(1.0, x * scale))
             out[idx] = pow(v_norm, gamma)
         return out
 
-    welded_edge = _shape_mask(raw_edge, gamma=1.45)
-    welded_cav = _shape_mask(raw_cav, gamma=1.25)
+    welded_edge = _shape_mask(raw_edge, gamma=1.18)
+    welded_cav = _shape_mask(raw_cav, gamma=1.15)
 
-    # 5. Transfer seamless welded curvature back to original (potentially UV-split) vertices via KDTree
+    # 6. Transfer seamless welded curvature back to original vertices via KDTree
     if n_verts == orig_count:
         final_edge = welded_edge
         final_cav = welded_cav
