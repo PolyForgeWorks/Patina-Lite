@@ -3,10 +3,10 @@
 bl_info = {
     "name": "Patina Lite",
     "author": "PolyForgeWorks",
-    "version": (1, 0, 0),
+    "version": (2, 0, 0),
     "blender": (4, 2, 0),
     "location": "View3D > Sidebar (N) > Patina Lite",
-    "description": "Free 1-Click Procedural Edge Wear & Rust Weathering with EEVEE Next & Cycles Curvature Baker",
+    "description": "Free Bevel-Aware Edge Wear, Primer Chips, Inter-Part AO Grime & Rust (EEVEE Next & Cycles)",
     "category": "Material",
 }
 
@@ -111,13 +111,17 @@ class PATINALITE_OT_apply(Operator):
 
         params = _props_to_dict(props)
         total_mats = 0
+        total_skipped = 0
         for obj in meshes:
             if not curvature.has_patina_attributes(obj):
                 curvature.bake_curvature_attributes(obj, smooth_passes=props.smooth_passes, sensitivity=1.0)
-            total_mats += shader_engine.apply_patina_to_object(obj, params, preview_mode=0.0)
+            ap, sk = shader_engine.apply_patina_to_object(obj, params, preview_mode=0.0, skip_glass_emissive=True)
+            total_mats += ap
+            total_skipped += sk
 
         label = presets.PRESETS[props.preset_key]["label"]
-        self.report({"INFO"}, f"Applied '{label}' to {len(meshes)} mesh(es) ({total_mats} material slot(s)).")
+        skip_note = f", {total_skipped} lens/glow protected" if total_skipped else ""
+        self.report({"INFO"}, f"Applied '{label}' to {len(meshes)} mesh(es) ({total_mats} mat(s){skip_note}).")
         return {"FINISHED"}
 
 
@@ -168,7 +172,7 @@ class PATINALITE_OT_remove(Operator):
 
 
 class PATINALITE_PT_main(Panel):
-    bl_label = "Patina Lite v1.0 (Free)"
+    bl_label = "Patina Lite v2.0 (Free)"
     bl_idname = "PATINALITE_PT_main"
     bl_space_type = "VIEW_3D"
     bl_region_type = "UI"
@@ -205,8 +209,8 @@ class PATINALITE_PT_main(Panel):
         # Tasteful Pro Upgrade Box
         up = layout.box()
         col_u = up.column(align=True)
-        col_u.label(text="Need Frost, Bronze, Sand & UE5 Bake?", icon="SOLO_ON")
-        col_u.label(text="Pro: 8 Presets + Custom Colors + 4K Bake")
+        col_u.label(text="Need Orbital Ceramic, Rain, Frost & 4K Bake?", icon="SOLO_ON")
+        col_u.label(text="Pro v2.0: 10 Presets + Scratches + 4K Bake")
         op = col_u.operator("wm.url_open", text="Upgrade to Pro (25% OFF: PATINA25)", icon="URL")
         op.url = PRO_URL
 
