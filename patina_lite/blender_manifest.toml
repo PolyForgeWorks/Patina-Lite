@@ -1,12 +1,20 @@
 schema_version = "1.0.0"
 
-id = "polyforge_patina_lite"
-version = "1.0.0"
-name = "Patina Lite — Free Procedural Edge Wear & Rust"
-tagline = "Free 1-click edge wear & rust weathering that works identically in EEVEE Next and Cycles"
-maintainer = "PolyForgeWorks"
+id = "patina_lite"
+version = "2.0.0"
+name = "Patina Lite"
+tagline = "Free Bevel-Aware Edge Wear, Primer Chips & Inter-Part AO Grime"
+maintainer = "PolyForgeWorks <codesummer369@gmail.com>"
 type = "add-on"
 
-tags = ["Material", "Node", "Paint"]
+website = "https://polyforgeworks.gumroad.com/l/patina-lite"
+
+tags = ["Material", "Node"]
+
 blender_version_min = "4.2.0"
-license = ["SPDX:GPL-3.0-or-later"]
+
+license = [
+  "SPDX:GPL-3.0-or-later",
+]
+
+[permissions]
